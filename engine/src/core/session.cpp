@@ -269,6 +269,8 @@ uint64_t session_init(const ModelGeometry& g, int64_t max_cells, int64_t k, void
     // attention read null host pointers at the first request ("illegal memory access"), so the session fails here
     std::shared_ptr<SharedKvBinding> binding;
     for (int64_t j = 0; j < s.qsa_alloc; ++j) {
+        // STRATA_KV_Q4_LAYERS (measurement): QSA ordinal j of this range is model layer (ord + 1) * interval - 1.
+        qsa_set_kv_q4_layer((int) ((s.qsa_ord0 + j + 1) * I - 1));
         const QsaState* rope_src = j == 0 ? ext_rope : &s.qsa_states[s.qsa_ord0];
         if (qsa_state_init(g, max_cells, qp + (j == 0 ? 0 : first + (uint64_t) (j - 1) * rest),
                            s.qsa_states[s.qsa_ord0 + j], rope_src, 0,
@@ -278,6 +280,7 @@ uint64_t session_init(const ModelGeometry& g, int64_t max_cells, int64_t k, void
             return 0;
         }
     }
+    qsa_set_kv_q4_layer(-1);
     s.shared_kv = binding;
     if (scr_owner != nullptr) {
         s.qsa_bufs = scr_owner->qsa_bufs;
