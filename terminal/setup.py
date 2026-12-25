@@ -8603,7 +8603,7 @@ def choices_from_config(cfg_path: Path) -> dict:
     # env) as q4u32w, so a re-run keeps the window
     kv_read = val("--kv")
     if kv_read == "q4u32" and (cfg.get("env") or {}).get("STRATA_KV_WINDOW") == "1":
-        kv_read = "q4u32w"
+        kv_read = "q4u32"   # this build has no window reader: an old windowed config reads back as plain q4u32
     return {"family": family, "model": model if model in MODELS else None,
             "context": int(val("--max-context")) if val("--max-context") else None,
             "kv": kv_read if kv_read in ("int8", "q4_0", "q4u32", "q4u32w", "q4lm8v") else None,
@@ -9637,8 +9637,6 @@ UD_FIT_RUNTIME_MIB = 250          # CUDA / HIP: the runtime's own context (the S
 UD_FIT_ENGINE_RESERVE_MIB = 300   # the reserve the engine settles on when none is given and the card is tight
 KV_WORDS = {"int8": "8-bit", "q4_0": "4-bit (Hadamard-rotated)",
             "q4u32": "4-bit uniform grid (fitted step)",
-            "q4u32w": "4-bit uniform grid with exact window (256/64)",
-            "q4lm8v": "4-bit with exact window (256/64)",
             "k8v4": "8-bit keys, 4-bit values", "fp16": "16-bit"}
 UD_FIT_KV_BYTES = {"fp16": 2112, "int8": 1056, "q4_0": 576, "k8v4": 816}   # per token per attention layer (13)
 UD_FIT_CTX_STEPS = (8192, 6144, 4608)
@@ -15860,7 +15858,7 @@ def main() -> int:
     ap.add_argument("--rope-scale", type=float,
                     help="the extension factor, finite and >= 1 (default: the final context over the trained "
                          "262144, at least 1 - 1.5 for 384K, 2 for 512K, 1 inside the trained range)")
-    ap.add_argument("--kv", choices=["int8", "q4_0", "q4u32", "q4u32w", "q4lm8v", "k8v4", "fp16", "fp8", "k8v8"],
+    ap.add_argument("--kv", choices=["int8", "q4_0", "q4u32", "k8v4", "fp16", "fp8", "k8v8"],
                     help="KV cache precision above 8K context: int8 (default), q4_0 (half the memory, a little less "
                          "precise) k8v4 (hybrid: INT8 K + 4-bit V, 816 B/cell) or fp16 (16-bit, twice the memory of "
                          "int8); q4u32 (the 4-bit uniform grid with the step fitted per 32 values: 54.5%% of int8's "
@@ -16714,15 +16712,15 @@ def main() -> int:
         say("  2) 4-bit   half the memory (about 4% faster at 128K), but measurably less precise on long")
         say("             documents; long-context lookups (needle tests) still pass")
         opts = ["int8", "q4_0"]
-        if ctx >= 32768:   # below ~28K the 152 MiB ring costs more than the 4-bit base saves
+        if ctx >= 16384:   # the q4u32 plain grid: no ring, so small contexts gain too
             int8_mib = ctx * 12 * 1056 / 2 ** 20
-            win_mib = ctx * 12 * 576 / 2 ** 20 + KV_WINDOW_RING_MIB
-            say(f"  3) 4-bit with exact window  (q4u32 + 256/64: {win_mib:.0f} MiB at {ctx // 1024}K against "
-                f"{int8_mib:.0f} MiB for 8-bit)")
-            say("             at 4K a tie with 8-bit (+0.00052 KL), at 128K +0.00530 KL behind it")
-            say("             (top-1 98.31%); needles 3/3 at 4K and 32K; needs an engine built from this")
-            say("             tree, NVIDIA/AMD only")
-            opts.append("q4u32w")
+            u32_mib = ctx * 12 * 576 / 2 ** 20
+            say(f"  3) 4-bit uniform grid, fitted step  (q4u32: {u32_mib:.0f} MiB at {ctx // 1024}K against "
+                f"{int8_mib:.0f} MiB for 8-bit: 4.5 bit/cell, 54.5% of int8's bytes)")
+            say("             0.00530 KL behind int8 at 128K (docs/bench-results/2026-11-25-q4u32-window-ab's")
+            say("             plain arm); affine, rides the prompt fast path; this build runs it on the q4_0")
+            say("             kernels; the window arm (q4u32w) is not in this build")
+            opts.append("q4u32")
         picked = opts[int(ask("KV cache?", [str(i + 1) for i in range(len(opts))], "1", a.yes)) - 1]
         if picked != "int8":
             kv = picked
