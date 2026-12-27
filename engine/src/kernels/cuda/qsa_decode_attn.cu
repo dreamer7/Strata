@@ -380,9 +380,12 @@ static_assert(sizeof(QsaAttnSlotPtrs64) + 256 <= 3840, "kernel parameter budget"
 
 template <int MODE>
 __device__ __forceinline__ QsaAttnPools unpack_attn_slot(const QsaAttnSlotPtrs& x) {
-    QsaAttnPools p{nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, x.pages
+    // Designated init: positional aggregate init broke under HIP-clang once `q4_mode` was inserted before
+    // `page_table` in QsaAttnPools (0.1.84 layout) - the pages pointer landed on the enum.  Name every member
+    // so the struct's member order can move freely.
+    QsaAttnPools p{ .page_table = x.pages
 #if defined(STRATA_KV_FP8)
-                   , false
+                   , .fp8 = false
 #endif
     };
     if constexpr (MODE == 0) { p.k_pool = (const uint16_t*) x.k; p.v_pool = (const uint16_t*) x.v; }
