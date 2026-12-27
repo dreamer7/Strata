@@ -1,4 +1,0 @@
-verify.cpp:7:10: fatal error: strata/core/batch_rows.hpp: Нет такого файла или каталога
-    7 | #include "strata/core/batch_rows.hpp"
-      |          ^~~~~~~~~~~~~~~~~~~~~~~~~~~~
-compilation terminated.

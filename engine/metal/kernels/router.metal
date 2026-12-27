@@ -7,27 +7,13 @@
 
 static inline void route_body(device const float* logits, device int* ids, device float* w, device int* plan,
                               constant MoeArgs& a, ushort tid, ushort nth, ushort sg, ushort lane, threadgroup int* s_grp,
-                              threadgroup int* s_ent
-#ifdef STRATA_KQP_METAL_ON
-                              , threadgroup short* s_ids
-#endif
-                              ) {
-#ifdef STRATA_KQP_METAL_ON
-    const uint nsg_r = uint(nth) >> 5;
-    for (uint t = sg; t < a.n_tok; t += nsg_r) {
-        if (a.n_expert == 256) route_tok<8>(logits + t * 512, ids + t * ROUTE_K, w + t * ROUTE_K, lane);
-        else route_tok<16>(logits + t * 512, ids + t * ROUTE_K, w + t * ROUTE_K, lane);
-    }
-    threadgroup_barrier(mem_flags::mem_device);
-    plan_body(ids, w, plan, a, tid, nth, sg, lane, s_grp, s_ent, s_ids);
-#else
+                              threadgroup int* s_ent) {
     if (sg < a.n_tok) {   // (route_tok: moe.metal; 512 experts: NL 16, the 256-expert Coder: NL 8)
         if (a.n_expert == 256) route_tok<8>(logits + sg * 512, ids + sg * ROUTE_K, w + sg * ROUTE_K, lane);
         else route_tok<16>(logits + sg * 512, ids + sg * ROUTE_K, w + sg * ROUTE_K, lane);
     }
     threadgroup_barrier(mem_flags::mem_device);
     plan_body(ids, w, plan, a, tid, nth, sg, lane, s_grp, s_ent);
-#endif
 }
 
 template <int F>
@@ -42,9 +28,6 @@ kernel void router_route(device const uchar* W [[buffer(0)]], device const float
     constexpr int UNIT = fmt<F>::UNIT;
     threadgroup uint tab[fmt<F>::TAB];
     threadgroup int s_grp[32], s_ent[32];
-#ifdef STRATA_KQP_METAL_ON
-    threadgroup short s_ids[P_MAXE];
-#endif
     threadgroup uint last;
     load_tab<F>(tab, tid, nth);
     threadgroup_barrier(mem_flags::mem_threadgroup);
@@ -76,11 +59,7 @@ kernel void router_route(device const uchar* W [[buffer(0)]], device const float
     threadgroup_barrier(mem_flags::mem_threadgroup);
     if (!last) return;
     atomic_thread_fence(mem_flags::mem_device, memory_order_seq_cst, thread_scope_device);
-#ifdef STRATA_KQP_METAL_ON
-    route_body(logits, ids, w, plan, a, tid, nth, sg, lane, s_grp, s_ent, s_ids);
-#else
     route_body(logits, ids, w, plan, a, tid, nth, sg, lane, s_grp, s_ent);
-#endif
     if (tid == 0) atomic_store_explicit(counter, 0u, memory_order_relaxed);
 }
 
