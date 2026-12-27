@@ -6808,6 +6808,9 @@ bool Prefill::run_impl(const int64_t* tokens, int64_t n, int64_t pos0, std::stri
                         }
 #endif
                     }
+                    // Close the selection-batch loop (t0) before the global post-loop blocks below: the debug blocks
+                    // (STRATA_SEL_OVERLAP, dump, staged stats) read the full m.sel_ids over T*cap, not one batch.
+                    }
                     // STRATA_SEL_OVERLAP (debug, D-1's question): how much do neighbouring queries' selections share?
                     // Per tile of 16 queries: the union of their selected cells against the sum of their widths.
                     if (static const bool ovl = std::getenv("STRATA_SEL_OVERLAP") != nullptr; ovl && qsa_index == 0) {
