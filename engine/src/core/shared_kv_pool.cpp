@@ -173,7 +173,9 @@ std::shared_ptr<SharedKvArena> shared_kv_create_arena(const ModelGeometry& g, in
     const size_t page_rows = (size_t) s.n_head_kv * (size_t) s.page_size;
     const size_t q8_codes = page_rows * (size_t) s.head_dim;
     const size_t q8_scales = page_rows * (size_t) (s.head_dim / strata::kernels::KV_Q8_GROUP) * 2;
-    const size_t q4_bytes = page_rows * (size_t) strata::kernels::kv_q4_bytes_per_head((int) s.head_dim);
+    // 0.1.84's helper takes the Q4Mode (the shear state carries a 20-byte constant); this build rejects
+    // q4lm32/q4lm32s at the CLI scope, so shared pools only ever hold plain q4_0 rows.
+    const size_t q4_bytes = page_rows * (size_t) strata::kernels::kv_q4_bytes_per_head((int) s.head_dim, strata::kernels::Q4Mode::kUniform);
     const size_t f16_bytes = page_rows * (size_t) s.head_dim * 2;
 
     if (kv_format == strata::kernels::kKvHybrid) {
