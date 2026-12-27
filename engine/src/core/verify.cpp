@@ -898,6 +898,7 @@ Verifier::~Verifier() {
     if (sh_cs_) cudaStreamSynchronize(sh_cs_);
 #ifdef STRATA_WITH_LOOP
     if (bypass_loaded_) select_loop_bypass(false);
+#endif
 #ifdef STRATA_QSA_SELECT_DUMP
     if (sel_dump_dev_ != nullptr)
         std::fprintf(stderr, "STRATA_QSA_SELECT_DUMP: %lld stage calls (%lld refused by the row/layer guard), "
@@ -1317,6 +1318,7 @@ bool Verifier::init(const WeightTable& wt, const ModelGeometry& g, SessionState&
     const uint64_t nQ = (uint64_t) (g.n_qsa_layers() + strata::kernels::loop_extra_qsa_slots(0, g.n_layers, g.qsa_interval));
 #else
     const uint64_t nG = (uint64_t) g.n_gdn_layers(), nQ = (uint64_t) g.n_qsa_layers();
+#endif
 #ifdef STRATA_QSA_SELECT_DUMP
     // D2 instrument: the staging buffer of one window (device side, filled by the graph). Off unless asked for.
     if (g_qsa_select_dump_on()) {
@@ -3357,6 +3359,7 @@ bool Verifier::record_window(int T, cudaStream_t cs, std::string& err) {
                         if (tree_rec_)
                             qsa_tree_append_ancestors(sel_ + (size_t) tb * cap_, step_ + tb * kStepCount,
                                                       step_tree_attn_ + tb * kStepCount, d_tree_anc_, n, cap_, ns);
+#endif
 #ifdef STRATA_QSA_SELECT_DUMP
                         sel_dump_stage(qi, tb, n, ns);
 #endif
@@ -3370,6 +3373,7 @@ bool Verifier::record_window(int T, cudaStream_t cs, std::string& err) {
                     if (tree_rec_)
                         qsa_tree_append_ancestors(sel_ + (size_t) tb * cap_, step_ + tb * kStepCount,
                                                   step_tree_attn_ + tb * kStepCount, d_tree_anc_, n, cap_, ns);
+#endif
 #ifdef STRATA_QSA_SELECT_DUMP
                     sel_dump_stage(qi, tb, n, ns);
 #endif
